@@ -2,12 +2,14 @@
 //  MuseScore
 //  Music Composition & Notation
 //
-//  Note Names Plugin
+//  Note Names Plugin (Movable-Do Solfege)
 //
 //  Copyright (C) 2012 Werner Schweer
 //  Copyright (C) 2013 - 2021 Joachim Schmitz
 //  Copyright (C) 2014 Jörn Eichler
 //  Copyright (C) 2020 Johan Temmerman
+//  Copyright (C) 2025 XiaoMigros
+//  Copyright (C) 2026 Hillya
 //
 //  This program is free software; you can redistribute it and/or modify
 //  it under the terms of the GNU General Public License version 2
@@ -15,195 +17,123 @@
 //  the file LICENCE.GPL
 //=============================================================================
 
-import QtQuick 2.2
+import QtQuick
 import MuseScore 3.0
 
 MuseScore {
-   version: "4.0"
-   description: "This plugin names notes as per your language setting"
+   version: "4.7"
+   description: "Adds movable-do solfege as lyrics from the key signature at each note"
    title: "Note Names"
    categoryCode: "composing-arranging-tools"
    thumbnailName: "note_names.png"
 
-   // Small note name size is fraction of the full font size.
-   property real fontSizeMini: 0.7;
-
-   function nameChord (notes, text, small) {
-      var sep = "\n";   // change to "," if you want them horizontally (anybody?)
-      var oct = "";
-      var name;
-      for (var i = 0; i < notes.length; i++) {
-         if (!notes[i].visible)
-            continue // skip invisible notes
-         if (text.text) // only if text isn't empty
-            text.text = sep + text.text;
-         if (small)
-            text.fontSize *= fontSizeMini
-         if (typeof notes[i].tpc === "undefined") // like for grace notes ?!?
-            return
-         switch (notes[i].tpc) {
-            case -1: name = qsTranslate("global", "F♭♭"); break;
-            case  0: name = qsTranslate("global", "C♭♭"); break;
-            case  1: name = qsTranslate("global", "G♭♭"); break;
-            case  2: name = qsTranslate("global", "D♭♭"); break;
-            case  3: name = qsTranslate("global", "A♭♭"); break;
-            case  4: name = qsTranslate("global", "E♭♭"); break;
-            case  5: name = qsTranslate("global", "B♭♭"); break;
-
-            case  6: name = qsTranslate("global", "F♭"); break;
-            case  7: name = qsTranslate("global", "C♭"); break;
-            case  8: name = qsTranslate("global", "G♭"); break;
-            case  9: name = qsTranslate("global", "D♭"); break;
-            case 10: name = qsTranslate("global", "A♭"); break;
-            case 11: name = qsTranslate("global", "E♭"); break;
-            case 12: name = qsTranslate("global", "B♭"); break;
-
-            case 13: name = qsTranslate("global", "F"); break;
-            case 14: name = qsTranslate("global", "C"); break;
-            case 15: name = qsTranslate("global", "G"); break;
-            case 16: name = qsTranslate("global", "D"); break;
-            case 17: name = qsTranslate("global", "A"); break;
-            case 18: name = qsTranslate("global", "E"); break;
-            case 19: name = qsTranslate("global", "B"); break;
-
-            case 20: name = qsTranslate("global", "F♯"); break;
-            case 21: name = qsTranslate("global", "C♯"); break;
-            case 22: name = qsTranslate("global", "G♯"); break;
-            case 23: name = qsTranslate("global", "D♯"); break;
-            case 24: name = qsTranslate("global", "A♯"); break;
-            case 25: name = qsTranslate("global", "E♯"); break;
-            case 26: name = qsTranslate("global", "B♯"); break;
-
-            case 27: name = qsTranslate("global", "F♯♯"); break;
-            case 28: name = qsTranslate("global", "C♯♯"); break;
-            case 29: name = qsTranslate("global", "G♯♯"); break;
-            case 30: name = qsTranslate("global", "D♯♯"); break;
-            case 31: name = qsTranslate("global", "A♯♯"); break;
-            case 32: name = qsTranslate("global", "E♯♯"); break;
-            case 33: name = qsTranslate("global", "B♯♯"); break;
-
-            default: name = qsTr("?")   + text.text; break;
-         } // end switch tpc
-
-         // octave, middle C being C4
-         //oct = (Math.floor(notes[i].pitch / 12) - 1)
-         // or
-         //oct = (Math.floor(notes[i].ppitch / 12) - 1)
-         // or even this, similar to the Helmholtz system but one octave up
-         //var octaveTextPostfix = [",,,,,", ",,,,", ",,,", ",,", ",", "", "'", "''", "'''", "''''", "'''''"];
-         //oct = octaveTextPostfix[Math.floor(notes[i].pitch / 12)];
-         text.text = name + oct + text.text
-      }  // end for note
+   // TPC → written pitch name (MovableDo-style lookup)
+   readonly property var tpcToTonalPitch: {
+      "-1": "Fbb", "0": "Cbb", "1": "Gbb", "2": "Dbb", "3": "Abb", "4": "Ebb", "5": "Bbb",
+      "6": "Fb",  "7": "Cb",  "8": "Gb",  "9": "Db",  "10": "Ab", "11": "Eb", "12": "Bb",
+      "13": "F",  "14": "C",  "15": "G",  "16": "D",  "17": "A",  "18": "E",  "19": "B",
+      "20": "F#", "21": "C#", "22": "G#", "23": "D#", "24": "A#", "25": "E#", "26": "B#",
+      "27": "F##", "28": "C##", "29": "G##", "30": "D##", "31": "A##", "32": "E##", "33": "B##"
    }
 
-   function renderGraceNoteNames (cursor, list, text, small) {
-      if (list.length > 0) {     // Check for existence.
-         // Now render grace note's names...
-         for (var chordNum = 0; chordNum < list.length; chordNum++) {
-            // iterate through all grace chords
-            var chord = list[chordNum];
-            // Set note text, grace notes are shown a bit smaller
-            nameChord(chord.notes, text, small)
-            if (text.text)
-               cursor.add(text)
-            // X position the note name over the grace chord
-            text.offsetX = chord.posX
-            switch (cursor.voice) {
-               case 1: case 3: text.placement = Placement.BELOW; break;
-            }
+   // Written pitch → movable-do solfege
+   // Raised: do di re ri mi fa fi sol si la li ti
+   // Lowered: do ti te la le sol se fa mi me re ra
+   readonly property var tonalPitchToSolfege: {
+      "A##": "ti", "A#": "li", "G##": "la", "G#": "si", "F##": "sol", "E##": "fi",
+      "E#": "fa",  "D##": "mi", "D#": "ri", "C##": "re", "B##": "di", "B#": "do",
+      "B": "ti",   "Bb": "te", "A": "la",  "G": "sol", "F#": "fi",  "F": "fa",
+      "E": "mi",   "Eb": "me", "D": "re",  "C#": "di", "C": "do",  "Cb": "ti",
+      "Cbb": "te", "Bbb": "la", "Ab": "le", "Abb": "sol", "Gb": "se", "Gbb": "fa",
+      "Fb": "mi",  "Ebb": "re", "Fbb": "me", "Db": "ra", "Dbb": "do"
+   }
 
-            // If we consume a STAFF_TEXT we must manufacture a new one.
-            if (text.text)
-               text = newElement(Element.STAFF_TEXT);    // Make another STAFF_TEXT
-         }
+   function nameNote(note, keyOffset) {
+      if (typeof note.tpc === "undefined")
+         return qsTr("?")
+      var relTpc = (parseInt(note.tpc) - keyOffset + 35 + 1) % 35 - 1
+      var tonalPitch = tpcToTonalPitch[String(relTpc)]
+      if (!tonalPitch)
+         return qsTr("?")
+      return tonalPitchToSolfege[tonalPitch] || qsTr("?")
+   }
+
+   function chordTick(chord) {
+      var tick = chord.tick
+      if (typeof tick === "undefined" && chord.fraction)
+         tick = chord.fraction.ticks
+      return tick
+   }
+
+   function removeSolfegeLyrics(chord, pattern) {
+      for (var j = chord.lyrics.length - 1; j >= 0; j--) {
+         if (pattern.test(chord.lyrics[j].text))
+            chord.remove(chord.lyrics[j])
       }
-      return text
+   }
+
+   function positionCursorAtChord(chord, cursor) {
+      cursor.staffIdx = chord.vStaffIdx
+      cursor.voice = chord.voice
+      cursor.rewindToTick(chordTick(chord))
+   }
+
+   function keyOffsetAt(chord, cursor) {
+      positionCursorAtChord(chord, cursor)
+      return cursor.keySignature
    }
 
    onRun: {
-      curScore.startCmd()
-
-      var cursor = curScore.newCursor();
-      var startStaff;
-      var endStaff;
-      var endTick;
-      var fullScore = false;
-      cursor.rewind(1);
-      if (!cursor.segment) { // no selection
-         fullScore = true;
-         startStaff = 0; // start with 1st staff
-         endStaff  = curScore.nstaves - 1; // and end with last
+      if (curScore.selection.elements.length == 0) {
+         curScore.startCmd("Add solfege to score")
+         cmd("select-all")
       } else {
-         startStaff = cursor.staffIdx;
-         cursor.rewind(2);
-         if (cursor.tick === 0) {
-            // this happens when the selection includes
-            // the last measure of the score.
-            // rewind(2) goes behind the last segment (where
-            // there's none) and sets tick=0
-            endTick = curScore.lastSegment.tick + 1;
-         } else {
-            endTick = cursor.tick;
-         }
-         endStaff = cursor.staffIdx;
+         curScore.startCmd("Add solfege selection")
       }
-      console.log(startStaff + " - " + endStaff + " - " + endTick)
 
-      for (var staff = startStaff; staff <= endStaff; staff++) {
-         for (var voice = 0; voice < 4; voice++) {
-            cursor.rewind(1); // beginning of selection
-            cursor.voice    = voice;
-            cursor.staffIdx = staff;
+      var cursor = curScore.newCursor()
+      var solfegePattern = /^(do|di|re|ri|mi|fa|fi|sol|si|la|li|ti|te|le|se|me|ra|[♯#♭b]?[1-7]|[A-H](♭|♯)*)$/i
 
-            if (fullScore)  // no selection
-               cursor.rewind(0); // beginning of score
-            while (cursor.segment && (fullScore || cursor.tick < endTick)) {
-               if (cursor.element && cursor.element.type === Element.CHORD) {
-                  var text = newElement(Element.STAFF_TEXT);      // Make a STAFF_TEXT
+      // Get list of chords (saves calculations)
+      var chordList = []
+      for (var el of curScore.selection.elements) {
+         if (el.type == Element.NOTE && el.parent.type == Element.CHORD) {
+            var add = true
+            for (var chord of chordList) {
+               if (chord.is(el.parent)) {
+                  add = false
+                  break
+               }
+            }
+            if (add) {
+               chordList.push(el.parent)
+            }
+         }
+      }
 
-                  // First...we need to scan grace notes for existence and break them
-                  // into their appropriate lists with the correct ordering of notes.
-                  var leadingLifo = Array();   // List for leading grace notes
-                  var trailingFifo = Array();  // List for trailing grace notes
-                  var graceChords = cursor.element.graceNotes;
-                  // Build separate lists of leading and trailing grace note chords.
-                  if (graceChords.length > 0) {
-                     for (var chordNum = 0; chordNum < graceChords.length; chordNum++) {
-                        var noteType = graceChords[chordNum].notes[0].noteType
-                        if (noteType === NoteType.GRACE8_AFTER || noteType === NoteType.GRACE16_AFTER ||
-                              noteType === NoteType.GRACE32_AFTER) {
-                           trailingFifo.unshift(graceChords[chordNum])
-                        } else {
-                           leadingLifo.push(graceChords[chordNum])
-                        }
-                     }
-                  }
+      for (var chord of chordList) {
+         var keyOffset = keyOffsetAt(chord, cursor)
+         removeSolfegeLyrics(chord, solfegePattern)
 
-                  // Next process the leading grace notes, should they exist...
-                  text = renderGraceNoteNames(cursor, leadingLifo, text, true)
+         var verseIdx = 0
+         for (var i in chord.notes) {
+            var note = chord.notes[i]
+            // Remove legacy note-attached text from older plugin versions
+            for (var element of note.elements) {
+               if (element.type == Element.TEXT && solfegePattern.test(element.text))
+                  note.remove(element)
+            }
+            if (!note.selected)
+               continue
 
-                  // Now handle the note names on the main chord...
-                  var notes = cursor.element.notes;
-                  nameChord(notes, text, false);
-                  if (text.text)
-                     cursor.add(text);
-
-                  switch (cursor.voice) {
-                     case 1: case 3: text.placement = Placement.BELOW; break;
-                  }
-
-                  if (text.text)
-                     text = newElement(Element.STAFF_TEXT) // Make another STAFF_TEXT object
-
-                  // Finally process trailing grace notes if they exist...
-                  text = renderGraceNoteNames(cursor, trailingFifo, text, true)
-               } // end if CHORD
-               cursor.next();
-            } // end while segment
-         } // end for voice
-      } // end for staff
-
+            positionCursorAtChord(chord, cursor)
+            var lyr = newElement(Element.LYRICS)
+            lyr.text = nameNote(note, keyOffset)
+            lyr.verse = verseIdx++
+            cursor.add(lyr)
+         }
+      }
       curScore.endCmd()
-      quit();
-   } // end onRun
+      quit()
+   }
 }
